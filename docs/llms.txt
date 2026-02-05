@@ -59,6 +59,7 @@ files, so they display on GitHub and CRAN.
 <!-- end list -->
 
   - `build_targets_pipeline()` : Build Targets Pipeline
+  - `fetch_kobotoolbox_data()` : fetch\_kobotoolbox\_data Title
   - `link_inputs()` : Symlink Google Drive Data Space to Local Data
     Directory
   - `my_median()` : My median
@@ -69,6 +70,7 @@ files, so they display on GitHub and CRAN.
 
 ### All vignettes
 
+  - [Fetching Data From KoboToolbox](fetching-data-from-kobotoolbox.md):
   - [Get started](get-started.md):
   - [Linking Inputs](linking-inputs.md):
   - [Pipeline Definition](pipeline-definition.md):

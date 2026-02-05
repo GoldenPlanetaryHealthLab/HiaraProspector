@@ -1,0 +1,78 @@
+---
+title: "flat_fetch_kobotoolbox_data.Rmd empty"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r development, include=FALSE}
+library(testthat)
+```
+
+```{r development-load}
+# Load already included functions if relevant
+pkgload::load_all(export_all = FALSE)
+```
+
+# fetch_kobotoolbox_data
+
+This function will fetch data from the KoboToolbox API.
+
+To do this, you'll need to set up an account with KoboToolbox
+and obtain an API token. Once you have the token, you can use it to
+authenticate your requests to the KoboToolbox API.
+
+```{r}
+# install.packages("robotoolbox")
+```
+
+Assuming your API token is stored securely, you can use the following
+function to assert your settings:
+
+```{r}
+library(robotoolbox)
+kobo_settings()
+```
+
+Now, to list the projects we have access to:
+
+```{r}
+library(dplyr)
+kobo_asset_list()
+```
+
+Perfect!
+
+```{r development-fetch_kobotoolbox_data}
+# Prepare the code of your function here
+```
+
+```{r function-fetch_kobotoolbox_data}
+#' fetch_kobotoolbox_data Title
+#'
+#' @return 1
+#' @export
+#'
+#' @examples
+fetch_kobotoolbox_data <- function() {
+  1
+}
+```
+
+```{r examples-fetch_kobotoolbox_data}
+fetch_kobotoolbox_data()
+```
+
+```{r tests-fetch_kobotoolbox_data}
+test_that("fetch_kobotoolbox_data works", {
+  expect_true(inherits(fetch_kobotoolbox_data, "function"))
+})
+```
+
+
+```{r development-inflate, eval=FALSE}
+# Run but keep eval=FALSE to avoid infinite loop
+# Execute in the console directly
+fusen::inflate(flat_file = "dev/flat_fetch_kobotoolbox_data.Rmd", vignette_name = "Fetching Data From KoboToolbox", check=FALSE, open=FALSE)
+```
+
