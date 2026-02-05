@@ -1,0 +1,24 @@
+Use Rmarkdown First method to build your package. Start your package
+with documentation. Everything can be set from a Rmarkdown file in your
+project.
+
+# Package index
+
+## All functions
+
+<!-- end list -->
+
+  - `build_targets_pipeline()` : Build Targets Pipeline
+  - `link_inputs()` : Symlink Google Drive Data Space to Local Data
+    Directory
+  - `my_median()` : My median
+  - `my_other_median()` : My Other median
+  - `sub_median()` : Core of the median not exported
+
+# Articles
+
+### All vignettes
+
+  - [Get started](get-started.md):
+  - [Linking Inputs](linking-inputs.md):
+  - [Pipeline Definition](pipeline-definition.md):

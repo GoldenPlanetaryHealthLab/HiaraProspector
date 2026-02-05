@@ -4,3 +4,11 @@
 .DS_Store
 .httr-oauth
 .quarto
+inst/doc
+data/
+sandbox/
+_targets/
+
+/.quarto/
+/doc/
+/Meta/
