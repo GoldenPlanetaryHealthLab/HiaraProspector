@@ -118,4 +118,26 @@ raw_data <- link_inputs(cfg_path = cfg)
 ```
 
 
+## Raw Data Types
+
+There are two primary categories of data: household, and individual. In addition, there are nutrition data, and survey weights. Each of these is stored in a separate folder in the raw data directory.
+
+We'll define targets to track these:
+```{r}
+#| packages: stringr
+
+raw_individual <- raw_data %>%
+  str_subset("IndData/Raw/.+\\.xlsx$")
+
+raw_household <- raw_data %>%
+  str_subset("HHData/Raw/.+\\.xlsx$")
+
+raw_nutrition <- raw_data %>%
+  str_subset("NutritionComp/.+\\.xlsx$")
+
+raw_survey_weights <- raw_data %>%
+  str_subset("SurveyWeights/.+\\.(xlsx|csv)$")
+```
+
+
 

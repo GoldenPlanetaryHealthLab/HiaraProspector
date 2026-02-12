@@ -186,11 +186,37 @@ to your local "data/" directory. If successful, stores the full list of files in
 raw_data <- link_inputs(cfg_path = cfg)
 ```
 
+## Raw Data Types
+
+There are two primary categories of data: household, and individual. In addition, there are nutrition data, and survey weights. Each of these is stored in a separate folder in the raw data directory.
+
+We'll define targets to track these:
+
+```{r}
+#| packages: [stringr]
+
+raw_individual <- raw_data %>%
+  str_subset("IndData/Raw/.+\\.xlsx$")
+
+raw_household <- raw_data %>%
+  str_subset("HHData/Raw/.+\\.xlsx$")
+
+raw_nutrition <- raw_data %>%
+  str_subset("NutritionComp/.+\\.xlsx$")
+
+raw_survey_weights <- raw_data %>%
+  str_subset("SurveyWeights/.+\\.(xlsx|csv)$")
+```
+
 ```{r development-inflate, eval=FALSE}
 # Run but keep eval=FALSE to avoid infinite loop
 # Execute in the console directly
 fusen::inflate(flat_file = "dev/flat_build_targets_pipeline.Rmd", vignette_name = "Pipeline Definition", check=FALSE, open=FALSE)
 # Also copy the pipeline-definition.Rmd to inst/
-fs::file_copy("vignettes/pipeline-definition.Rmd", "inst/pipeline-definition.Rmd", overwrite = TRUE)
+# fs::file_copy("vignettes/pipeline-definition.Rmd", "inst/pipeline-definition.Rmd", overwrite = TRUE)
 ```
 
+```{r development-copyvignette, eval=FALSE}
+# Also copy the pipeline-definition.Rmd to inst/
+fs::file_copy("vignettes/pipeline-definition.Rmd", "inst/pipeline-definition.Rmd", overwrite = TRUE)
+```
