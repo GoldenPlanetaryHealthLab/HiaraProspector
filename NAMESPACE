@@ -2,6 +2,7 @@
 
 export("%>%")
 export(build_targets_pipeline)
+export(fetch_kobotoolbox_data)
 export(link_inputs)
 export(my_median)
 export(my_other_median)

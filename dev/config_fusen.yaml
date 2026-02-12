@@ -13,6 +13,21 @@ flat_build_targets_pipeline.Rmd:
     overwrite: ask
     clean: ask
     codecov: false
+flat_fetch_kobotoolbox_data.Rmd:
+  path: dev/flat_fetch_kobotoolbox_data.Rmd
+  state: active
+  R: R/fetch_kobotoolbox_data.R
+  tests: tests/testthat/test-fetch_kobotoolbox_data.R
+  vignettes: vignettes/fetching-data-from-kobotoolbox.Rmd
+  inflate:
+    flat_file: dev/flat_fetch_kobotoolbox_data.Rmd
+    vignette_name: Fetching Data From KoboToolbox
+    open_vignette: false
+    check: false
+    document: true
+    overwrite: ask
+    clean: ask
+    codecov: false
 flat_full.Rmd:
   path: dev/flat_full.Rmd
   state: active

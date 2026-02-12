@@ -2,7 +2,8 @@ pandoc: 2.0.6
 pkgdown: 2.2.0
 pkgdown_sha: ~
 articles:
+  fetching-data-from-kobotoolbox: fetching-data-from-kobotoolbox.html
   get-started: get-started.html
   linking-inputs: linking-inputs.html
   pipeline-definition: pipeline-definition.html
-last_built: 2026-02-05T21:24Z
+last_built: 2026-02-05T22:09Z
