@@ -1,0 +1,157 @@
+---
+title: "flat_preprocess_individual.Rmd empty"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r development, include=FALSE}
+library(testthat)
+```
+
+```{r development-load}
+# Load already included functions if relevant
+pkgload::load_all(export_all = FALSE)
+```
+
+The individual survey data requires separate preprocessing steps from
+that of the household data. This function will handle those specific
+steps, while demonstrating how the function is developed and logically structured.
+The goal is to ensure that we reproduce the same results for releases F1-F10,
+using only a single function, `preprocess_individual()`, which will be tested and documented as we go along.
+Further, this function should be able to be used on any future data releases as long as the structure remains the same.
+
+```{r}
+library(targets)
+library(readr)
+library(dplyr)
+library(tidyr)
+library(tibble)
+library(here)
+library(skimr)
+library(stringr)
+library(readxl)
+library(purrr)
+```
+
+To begin, let's ensure we understand the structure of the input data. Take F1F2:
+
+```{r}
+individual_data_f1f2 <- tar_read(raw_individual, store = here("_targets")) %>%
+  str_subset("F1F2") %>% .[1]
+```
+
+This is one of those excel sheets that contains multiple sheets, so we need to
+do the long process of multiple sheet reading...
+
+```{r}
+sheet_names <- excel_sheets(individual_data_f1f2)
+sheet_names
+```
+
+```{r}
+individual_data_f1f2_sheets <- sheet_names %>%
+  map(., function(x) read_excel(path = individual_data_f1f2, sheet = x)) %>%
+  set_names(sheet_names)
+```
+
+We now have a list of data frames, each from a different sheet.
+
+Next, we need the data dictionary so we can reliably identify the columns.
+The dictionary is supplied with each release.
+
+```{r}
+dd_file <- tar_read(raw_dictionaries, store = here("_targets")) %>%
+  str_subset("Ind") %>% .[-1] # check the last one
+```
+
+Likewise, this excel file has multiple sheets:
+
+```{r}
+dd_sheet_names <- excel_sheets(dd_file)
+
+individual_dictionary_sheets <- dd_sheet_names %>%
+  map(., function(x) read_excel(path = dd_file, sheet = x)) %>%
+  set_names(dd_sheet_names)
+```
+
+```{r}
+names(individual_dictionary_sheets)
+```
+
+Next, the translation files for variables that were not
+fully translated to English and replaces the Malagasy responses with the English translations:
+
+```{r}
+translation_file <- tar_read(raw_translations, store = here("_targets"))
+translation_sheets <- excel_sheets(translation_file)
+
+translation_data <- translation_sheets %>%
+  map(., function(x) read_excel(path = translation_file, sheet = x)) %>%
+  set_names(translation_sheets)
+```
+
+The next step is to group the columns into categories based on the data dictionary.
+It looks like there is a "main" questionnaire that collects general metadata about the survey,
+and a "member" questionnaire that asks each of the questions.
+
+```{r}
+individual_dictionary_sheets$member %>%
+  slice_sample(n=10) %>%
+  pull(label)
+```
+
+So we need variable sets from each sheet to correspond to the dictionary questions.
+
+```{r}
+map(individual_data_f1f2_sheets, colnames) %>%
+  enframe() -> data_columns
+
+data_columns
+```
+
+We now have a dataframe where the name of each sheet is in the "name" column, and the column names of each sheet are in the "value" column as a list.
+We need to define "hallmark" variables that tell us which repeat
+section the data is from. For example, the "main" sheet has a variable called "today" that is not present in the other sheets, so we can use that to identify which sheet is the "main" sheet.
+
+We can fetch these from the data dictionary:
+
+```{r}
+categories <- names(individual_dictionary_sheets)
+```
+
+# preprocess_individual
+
+```{r development-preprocess_individual}
+# Prepare the code of your function here
+```
+
+```{r function-preprocess_individual}
+#' preprocess_individual Title
+#'
+#' @return 1
+#' @export
+#'
+#' @examples
+preprocess_individual <- function() {
+  1
+}
+```
+
+```{r examples-preprocess_individual}
+preprocess_individual()
+```
+
+```{r tests-preprocess_individual}
+test_that("preprocess_individual works", {
+  expect_true(inherits(preprocess_individual, "function"))
+})
+```
+
+
+```{r development-inflate, eval=FALSE}
+# Run but keep eval=FALSE to avoid infinite loop
+# Execute in the console directly
+fusen::inflate(flat_file = "dev/flat_preprocess_individual.Rmd", vignette_name = "Go further")
+```
+

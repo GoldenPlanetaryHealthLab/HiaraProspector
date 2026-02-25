@@ -181,9 +181,20 @@ to your local "data/" directory. If successful, stores the full list of files in
 
 
 ```{r, eval=FALSE}
-#| format: file
 #| error: stop
-raw_data <- link_inputs(cfg_path = cfg)
+#| format: file
+raw_data_dir <- link_inputs(cfg_path = cfg)
+```
+
+## Track Inputs
+
+Secondly, we track the raw data files using targets. Whenever
+new files are added to the google drive, they get mirrored
+to FASRC, which will trigger this pipeline to rerun:
+
+```{r, eval=FALSE}
+#| format: file
+raw_data_files <- list.files(raw_data_dir, recursive=T, full.names=T)
 ```
 
 ## Raw Data Types
@@ -195,25 +206,29 @@ We'll define targets to track these:
 ```{r}
 #| packages: [stringr]
 
-raw_individual <- raw_data %>%
+raw_individual <- raw_data_files %>%
   str_subset("IndData/Raw/.+\\.xlsx$")
 
-raw_household <- raw_data %>%
+raw_household <- raw_data_files %>%
   str_subset("HHData/Raw/.+\\.xlsx$")
 
-raw_nutrition <- raw_data %>%
+raw_nutrition <- raw_data_files %>%
   str_subset("NutritionComp/.+\\.xlsx$")
 
-raw_survey_weights <- raw_data %>%
+raw_survey_weights <- raw_data_files %>%
   str_subset("SurveyWeights/.+\\.(xlsx|csv)$")
+
+raw_dictionaries <- raw_data_files %>%
+  str_subset("DataDictionary(?:_version[0-9.]+)?\\.xlsx$")
+
+raw_translations <- raw_data_files %>%
+  str_subset("Translation_formats.xlsx$")
 ```
 
 ```{r development-inflate, eval=FALSE}
 # Run but keep eval=FALSE to avoid infinite loop
 # Execute in the console directly
 fusen::inflate(flat_file = "dev/flat_build_targets_pipeline.Rmd", vignette_name = "Pipeline Definition", check=FALSE, open=FALSE)
-# Also copy the pipeline-definition.Rmd to inst/
-# fs::file_copy("vignettes/pipeline-definition.Rmd", "inst/pipeline-definition.Rmd", overwrite = TRUE)
 ```
 
 ```{r development-copyvignette, eval=FALSE}

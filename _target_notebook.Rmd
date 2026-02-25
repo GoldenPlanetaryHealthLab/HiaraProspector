@@ -105,7 +105,7 @@ cfg <- system.file("config.yml", package = "SWMadagascar")
 ```
 
 
-## Raw Data Linking
+<!-- ## Raw Data Linking
 
 We use the function `link_inputs()` to symlink the raw data from the data repository
 to your local "data/" directory. If successful, stores the full list of files in the raw data.
@@ -117,6 +117,33 @@ to your local "data/" directory. If successful, stores the full list of files in
 raw_data <- link_inputs(cfg_path = cfg)
 ```
 
+-->
+
+## Raw Data Linking
+
+We use the function `link_inputs()` to symlink the raw data from the data repository
+to your local "data/" directory. If successful, stores the full list of files in the raw data.
+
+```{r}
+#| error: stop
+#| format: file
+
+raw_data_dir <- link_inputs(cfg_path = cfg)
+```
+
+
+## Track Inputs
+
+Secondly, we track the raw data files using targets. Whenever
+new files are added to the google drive, they get mirrored
+to FASRC, which will trigger this pipeline to rerun:
+```{r}
+#| format: file
+#| packages: fs
+
+raw_data_files <- list.files(raw_data_dir, recursive=T, full.names=T)
+```
+
 
 ## Raw Data Types
 
@@ -126,17 +153,23 @@ We'll define targets to track these:
 ```{r}
 #| packages: stringr
 
-raw_individual <- raw_data %>%
+raw_individual <- raw_data_files %>%
   str_subset("IndData/Raw/.+\\.xlsx$")
 
-raw_household <- raw_data %>%
+raw_household <- raw_data_files %>%
   str_subset("HHData/Raw/.+\\.xlsx$")
 
-raw_nutrition <- raw_data %>%
+raw_nutrition <- raw_data_files %>%
   str_subset("NutritionComp/.+\\.xlsx$")
 
-raw_survey_weights <- raw_data %>%
+raw_survey_weights <- raw_data_files %>%
   str_subset("SurveyWeights/.+\\.(xlsx|csv)$")
+
+raw_dictionaries <- raw_data_files %>%
+  str_subset("DataDictionary(?:_version[0-9.]+)?\\.xlsx$")
+
+raw_translations <- raw_data_files %>%
+  str_subset("Translation_formats.xlsx$")
 ```
 
 
