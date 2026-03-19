@@ -14,6 +14,14 @@ library(testthat)
 pkgload::load_all(export_all = FALSE)
 ```
 
+```{r}
+library(dplyr)
+library(purrr)
+library(stringr)
+library(glue)
+library(tidyr)
+```
+
 # fetch_kobotoolbox_data
 
 This function will fetch data from the KoboToolbox API.
@@ -44,8 +52,8 @@ kobo_asset_list()
 Perfect! With that in mind, let's see how to extract survey responses:
 
 ```{r}
-asset <- kobo_asset_list() %>% 
-  slice(1) %>%
+asset <- kobo_asset_list(limit = 1000) %>% 
+  filter(name == "eric_individual_0723") %>%
   pull(uid) %>%
   kobo_asset()
 
@@ -55,45 +63,297 @@ asset
 To fetch the survey data:
 
 ```{r}
-kobo_data <- asset %>%
-  kobo_submissions()
+survey_data <- asset %>%
+  kobo_data(progress=TRUE)
 
-kobo_data
+survey_data
 ```
 
-This object is a container of survey tables:
+This object is a container of survey tables. We can use the `dm` package to explore the relationships between the tables:
 
 ```{r}
-kobo_data$main -> tbl_main
+library(dm)
 
-names(tbl_main)
-dim(tbl_main)
+# dm_gui(dm=survey_data)
 ```
 
-With this in mind, we should find a way to be able to pin
-the timestamp of the last fetch, so that we can only fetch new data
-next time.
+The `dm` package is useful for relational data structures, which includes
+the ability to do things like joins and filtering across tables. This is particularly useful
+when working with survey data that may have multiple related tables (e.g., individual and household data).
+
+```{r}
+survey_data %>%
+  dm() %>%
+  dm_draw()
+```
+
+It's pretty complicated to look at, so let's follow the `dm` package
+documentation using our dataset to understand it better.
+
+### Data Model
+
+The data model is what we describe as the structure of
+linkages between the data. We could develop and distribute data
+as one singular table, where a row is repeated for the
+difference of one or more variables, but relational data models make it
+more efficient by making sure each observation is only stored
+once in a respective table, and its more complicated information
+is stored in a separate table. It's like long vs. wide format,
+but instead of long, you can think of it as a nested column
+where the nest itself is an entirely different R object. That's what
+is being represented in the `dm` diagram above. The main table is 
+the one that contains the most basic information about the survey, 
+and the other tables are linked to it via foreign keys.
+
+### Primary Keys
+
+These are indices that uniquely identify each row in a table. 
+We can list them like so:
+
+```{r}
+survey_data %>%
+  dm_get_all_pks()
+```
+
+So the main table has a primary key of `_id`, which is a unique identifier for each respondent. 
+Likewise, all the other primary keys are called `_id` regardless of what the table is
+representing. This may be confusing at first, but what it basically means is that
+whenever you are "focusing" on a particular table, the `_id` column is the unique identifier.
+
+### Foreign Keys
+
+THis is where things get interesting. The foreign key is what you use to link the primary
+table to a secondary table.
+
+```{r}
+survey_data %>%
+  dm_get_all_fks()
+```
+
+So the table `begin_repeat_MKlklTrAj` has a primary `_id` index, but its column `_parent_index`
+is the foreign key from the `main` table. This means that for each `_id` row in the 
+`begin_repeat_MKlklTrAj` table, there is a corresponding row in the `main` table that has the same value in the `_id` column as the value in the `_parent_index` column of the `begin_repeat_MKlklTrAj` table. This is how we can link the two tables together.
+
+In the previous documentation, we see the following:
+
+### Data sets
+
+There are multiple data sets for the aggregated raw individual data, 
+which combine data from four collection waves and multiple data managers. 
+The data has been split into data which has one response per 
+participant per data collection time point and data sets which contain
+ information from the repeating sections of the survey.
+
+* _main_: this contains the administrative data for the individual level survey, like the village
+* _member_: this contains the bulk of the data from the individual-level survey
+* Data sets for repeating sections of the data
+
+Let's look at these:
+
+```{r}
+survey_data %>%
+  pull_tbl(main) %>%
+  names()
+```
+
+So `_index` tells us the primary key for the main table, which will be linked to different
+tables. The `begin_repeat` sections are the repeating sections of the survey, 
+which are linked to the main table by the `_index` column.
+
+Looking at the historical data, the output we expect to see in `main` is one row per participant,
+listing their village, their household name, their list member number,
+and the date of the survey.
+
+```{r}
+load("./data/SW-Madagascar_Cohort//IndData/main.RData")
+tibble(main)
+rm(main)
+```
+
+Each `begin_repeat` section is a follow up set of questions:
+
+```{r}
+survey_data %>%
+  dm_zoom_to(begin_repeat_pNbqssbto) 
+```
+
+I think it's safe to assume that the first non-index
+column of the table is the name of the section. Above is the
+`member` section and the next one:
+
+```{r}
+survey_data %>%
+  dm_zoom_to(begin_repeat_6IlREIw1y)
+```
+
+A response about fishing. Next:
+
+```{r}
+survey_data %>%
+  dm_zoom_to(begin_repeat_oYHgPjhOl)
+```
+
+A response about tubers. So what we have to do is try to find
+the data that are the same repeats, and rbind those under one category. 
+
+```{r}
+load("./data/SW-Madagascar_Cohort//IndData/tubers_repeat.RData")
+tibble(tubers_repeat)
+rm(tubers_repeat)
+```
+
+We know the data
+are linked, thanks to previous docs:
+
+### Data Linkage
+
+The main dataset and repeated datasets can be linked together via the respondent's ID number, which is "_id" in the main data and "_submission__id" in the repeated data. Data between waves can be identified by the date part of "_submission_time" in the main data and "_submission_submission__time" in the repeated data.
+
+It appears to me that the first column of the nested table may be the name of the repetition section:
+
+```{r}
+survey_data_l1_old_names <- names(survey_data)
+
+l1_real_names <- map_chr(survey_data_l1_old_names, 
+  function(x) {
+    
+    survey_data %>%
+      dm_zoom_to({{x}}) %>%
+      names() ->
+      nms
+    
+    #find the first column that does not start with underscore
+    nms %>%
+      str_subset("index", negate=TRUE) %>%
+      first() -> first_non_underscore
+
+    print(glue("Old name: {x}, new name: {first_non_underscore}"))
+
+    nested <- nms %>%
+      str_subset("begin_repeat")
+
+    if(length(nested) > 0){
+      
+      nested_ <- paste(nested, collapse=", ")
+      print(glue("\tTable {x} is a nested table with {length(nested)} more: {nested_}"))
+      
+      if(all(str_detect(nested, "count"))){
+        print(glue("\t\tAll tables are counts"))
+      }
+    }
+    first_non_underscore
+    }
+
+  )
+
+if(length(l1_real_names) != length(survey_data_l1_old_names)) {
+  warning("There are duplicate names in the new names. This may cause issues with renaming.")
+}
+```
+
+```{r}
+
+survey_data %>%
+  dm_rename_tbl(member = begin_repeat_MKlklTrAj) %>%
+  dm_zoom_to(member) %>%
+  dm_update_zoomed() %>%
+  dm_rename_tbl(occupation_selected = begin_repeat_pNbqssbto) %>%
+  dm_zoom_to(occupation_selected)
+```
+
+What I'm understanding now is that each second level table is a household member table,
+while each subsequent table from the second level table can be merged into one of
+the existing categories of data.
+
+So with this in mind, we can actually just create queries for each of the
+datasets, and rbind them together for each category of data in the ARMS dataset release.
+For example, if we wanted to get tuber data, we would do a filter on any table that
+has tuber in its first non-underscore column, and then rbind those together.
+
+```{r}
+survey_tbl_names <- tibble(old_name = survey_data_l1_old_names, new_name = l1_real_names)
+
+tuber_tbls <- survey_tbl_names %>%
+  filter(str_detect(new_name, "type_tubers$"))
+
+survey_data %>%
+  dm_filter(!!sym(tuber_tbls$old_name[1]) := (!is.na(type_tubers))) %>%
+  dm_zoom_to(!!sym(tuber_tbls$old_name[1]))
+```
+
+That looks correct! Can we do this multiple times?
+
+```{r}
+dm_filter_tbl <- function(dm=survey_data, tbl, expr) {
+  dm %>%
+    dm_filter(!!rlang::sym(tbl) := {{ expr }}) -> sub_dm
+
+  sub_dm %>%
+    dm_zoom_to({{tbl}}) %>%
+    pull_tbl() %>%
+    pull(`_parent_table_name`) %>%
+    unique() -> parent
+  
+  print(glue("Filtering table {tbl}. Parent table is {parent}"))
+  dm_flatten_to_tbl(sub_dm, .start = {{parent}}, .recursive=TRUE)
+}
+
+tuber_tbls %>%
+  mutate(
+    data = map(old_name, function(x){
+      survey_data %>%
+        dm_filter_tbl(tbl = x, !is.na(type_tubers))
+        })
+    ) %>%
+  unnest(data) %>%
+  select(-contains("member"))
+```
+
+This looks perfect! So each data category can be extracted by simply filtering
+the table at the end of the nodes (the survey page that shows up when someone reaches
+a "selected X" question), and flattening that data's parent table. Then, to deidentify
+the data, we use the procedure outlined below in the `fetch_deid_file()` function.
+
 
 ```{r development-fetch_kobotoolbox_data}
 # Prepare the code of your function here
 ```
 
 ```{r function-fetch_kobotoolbox_data}
-#' fetch_kobotoolbox_data Title
+#' Fetch survey data from a KoboToolbox project
 #'
-#' @return 1
+#' Look up a KoboToolbox asset by project name and download its response
+#' data.
+#'
+#' @param project_id A character scalar giving the KoboToolbox project name
+#'   to match in `robotoolbox::kobo_asset_list()`.
+#' @return A KoboToolbox survey data object returned by
+#'   `robotoolbox::kobo_data()`, typically a set of related survey tables.
+#' @importFrom dplyr filter pull
+#' @importFrom robotoolbox kobo_asset kobo_asset_list kobo_data
 #' @export
 #'
 #' @examples
-fetch_kobotoolbox_data <- function() {
+#' \dontrun{
+#' fetch_kobotoolbox_data("eric_individual_0723")
+#' }
+fetch_kobotoolbox_data <- function(project_id) {
   
+  asset <- kobo_asset_list(limit = 1000) %>% 
+    filter(name == {{project_id}}) %>%
+    pull(uid) %>%
+    kobo_asset()
+  
+  survey_data <- asset %>%
+    kobo_data(progress=TRUE)
 
+  survey_data
 
 }
 ```
 
 ```{r examples-fetch_kobotoolbox_data}
-fetch_kobotoolbox_data()
+fetch_kobotoolbox_data("eric_individual_0723")
 ```
 
 ```{r tests-fetch_kobotoolbox_data}
@@ -102,6 +362,134 @@ test_that("fetch_kobotoolbox_data works", {
 })
 ```
 
+# fetch_deid_file
+
+It's important that the data we fetch from KoboToolbox is de-identified. To do this,
+we have to use the `fetch_deid_file()` function. The deidentification file
+is a CSV uploaded to Qualtrics that contains the mapping between the original
+participants' names and the de-identified names. We fetch this file using 
+the `qualtRics` package, based on [this thread](https://github.com/ropensci/qualtRics/issues/139).
+
+```{r}
+library(qualtRics) # note that you need your API token and base URL set up in your .Renviron file
+```
+
+```{r}
+surveys <- all_surveys()
+survey_id <- surveys$id[1]
+mysurvey <- fetch_survey(surveyID = survey_id, verbose = TRUE)
+```
+
+To get the file, we extract the file ID and response ID from the survey data (the last uploaded file):
+
+```{r}
+file_id <- mysurvey %>%
+  slice(n()) %>%
+  pull(Q1_Id)
+
+response_id <- mysurvey %>%
+  slice(n()) %>%
+  pull(ResponseId)
+```
+
+Then, we construct the URL to download the file:
+
+```{r}
+library(httr2)
+library(glue)
+library(readr)
+
+api_token <- Sys.getenv("QUALTRICS_API_KEY")
+base_url <- Sys.getenv("QUALTRICS_BASE_URL")
+url <- glue("{base_url}/API/v3/surveys/{survey_id}/responses/{response_id}/uploaded-files/{file_id}")
+
+req <- request(url)
+res <- req %>%
+  req_headers('X-API-TOKEN' = api_token) %>%
+  req_perform()
+
+response_data <- res %>%
+  resp_body_string() %>%
+  read_csv()
+
+names(response_data)
+```
+
+Perfect! With this, we can deidentify the KoboToolbox data dynamically 
+
+```{r development-fetch_deid_file}
+# You can prepare the code of the fetch_deid_file() function here
+```
+  
+```{r function-fetch_deid_file}
+#' Fetch the latest de-identification file from a Qualtrics survey
+#'
+#' Download the most recent uploaded file attached to a Qualtrics survey
+#' response and parse it as a CSV. The function reads authentication settings
+#' from the `QUALTRICS_API_KEY` and `QUALTRICS_BASE_URL` environment
+#' variables.
+#'
+#' @param latest Logical scalar. If `TRUE`, download the file attached to the
+#'   most recent survey response. Only `TRUE` is currently supported.
+#' @param survey_id Character scalar giving the Qualtrics survey ID.
+#' @return A tibble containing the parsed contents of the downloaded CSV file.
+#' @importFrom cli cli_abort
+#' @importFrom dplyr pull slice_tail
+#' @importFrom glue glue
+#' @importFrom httr2 req_headers req_perform req_retry request
+#' @importFrom httr2 resp_body_string
+#' @importFrom qualtRics fetch_survey
+#' @importFrom readr read_csv
+#'
+#' @examples
+#' \dontrun{
+#' fetch_deid_file()
+#' fetch_deid_file(survey_id = "SV_eSgCxcYTsb1XBDU")
+#' }
+#' @export
+fetch_deid_file <- function(latest=TRUE, survey_id="SV_eSgCxcYTsb1XBDU"){
+
+  mysurvey <- fetch_survey(surveyID = survey_id, verbose = TRUE)
+
+  if(latest) {
+     file_id <- mysurvey %>%
+      slice_tail(n = 1) %>%
+      pull(Q1_Id)
+
+    response_id <- mysurvey %>%
+      slice_tail(n = 1) %>%
+      pull(ResponseId)
+  } else{
+    cli_abort("Only latest file is supported for now.")
+  }
+
+  api_token <- Sys.getenv("QUALTRICS_API_KEY")
+  base_url <- Sys.getenv("QUALTRICS_BASE_URL")
+
+  url <- glue("{base_url}/API/v3/surveys/{survey_id}/responses/{response_id}/uploaded-files/{file_id}")
+  print(url)
+  request(url) %>%
+     req_headers('X-API-TOKEN' = api_token) %>%
+     req_retry(max_tries = 3) %>%
+     req_perform() -> response
+
+  response %>%
+    resp_body_string() %>%
+    read_csv()
+
+}
+```
+  
+```{r example-fetch_deid_file}
+#fetch_deid_file()
+```
+  
+```{r tests-fetch_deid_file}
+test_that("fetch_deid_file works", {
+  expect_true(inherits(fetch_deid_file, "function")) 
+})
+```
+  
 
 ```{r development-inflate, eval=FALSE}
 # Run but keep eval=FALSE to avoid infinite loop
