@@ -20,6 +20,7 @@ library(purrr)
 library(stringr)
 library(glue)
 library(tidyr)
+library(cli)
 ```
 
 # fetch_kobotoolbox_data
@@ -197,9 +198,9 @@ A response about tubers. So what we have to do is try to find
 the data that are the same repeats, and rbind those under one category. 
 
 ```{r}
-load("./data/SW-Madagascar_Cohort//IndData/tubers_repeat.RData")
-tibble(tubers_repeat)
-rm(tubers_repeat)
+load("./data/SW-Madagascar_Cohort//IndData/beans_repeat.RData")
+tibble(beans_repeat)
+rm(beans_repeat)
 ```
 
 We know the data
@@ -487,6 +488,544 @@ fetch_deid_file <- function(latest=TRUE, survey_id="SV_eSgCxcYTsb1XBDU"){
 ```{r tests-fetch_deid_file}
 test_that("fetch_deid_file works", {
   expect_true(inherits(fetch_deid_file, "function")) 
+})
+```
+
+# query_dm_for_food_cat
+
+We know that the ultimate output of this
+procedure is to have multiple dataframes
+for each category of food in the ARMS datasets.
+This function should flexibly ingest the Kobotoolbox
+data and query for the relevant variables for a category.
+
+This should be fairly straightforward; first, recall we are
+working with a `dm` object:
+
+```{r}
+survey_data
+```
+
+The `main` table contains the entrypoint of the survey with typical
+demographic questions. Then, each member fills out one survey, which
+is the first nested level of the schema, and for each new _member index_
+(i.e. is it the household head, the first member, second, etc) there is a
+new table. For said table, each row is a different household's _n_th member.
+The third and final level is the ARMS data for that _nth_ member's responses.
+
+We wrote down the name of the hashed table and what it actually represents:
+
+```{r}
+survey_tbl_names
+```
+
+The categories in the ARMS data are the following:
+
+```{r}
+library(targets)
+tar_read(raw_data_files, store = here::here("_targets")) %>%
+  str_subset("repeat") %>%
+  basename() %>%
+  str_remove(".RData") %>%
+  unique() 
+```
+
+I should be able, with one function, to grab all of the columns from a kobo
+project that belong to one of these categories, and rbind them together,
+then deidentify the identifying columns.
+    
+```{r development-dm_filter_tbl}
+# You can prepare the code of the dm_filter_tbl() function here
+```
+  
+```{r function-dm_filter_tbl}
+#' Title
+#' 
+#' Description
+#' 
+#' @return
+#' 
+#' @noRd
+dm_filter_tbl <- function(dm, tbl, expr, tidyselect_parent_cols=TRUE) {
+  
+  
+  dm %>%
+    dm_filter(!!rlang::sym(tbl) := {{ expr }}) -> sub_dm
+
+  output_cols <- sub_dm %>%
+    dm_zoom_to({{tbl}}) %>%
+    pull_tbl() %>%
+    names()
+
+  parent_tb <- sub_dm %>%
+    dm_zoom_to({{tbl}}) %>%
+    pull_tbl() %>%
+    pull(`_parent_table_name`) %>%
+    unique()
+  
+  cli_alert_info("Filtered table {tbl}. Parent table is {parent_tb}")
+  
+  dm_flatten_to_tbl(sub_dm, .start = {{parent_tb}}, .recursive=TRUE) -> df_out
+  print(output_cols %in% names(df_out))
+  
+  if(tidyselect_parent_cols) {
+    cli_alert_info("Selecting Columns: {paste0(output_cols, collapse=' | ')}")
+    cli_alert_info("Available columns: {paste0(sort(names(df_out)), collapse=' | ')}")
+    print(names(df_out))
+    df_out %>%
+      select(contains("index"), any_of(c("member", "member_1", output_cols)))
+  } else {
+    
+    return(df_out)
+  
+  }
+
+}
+```
+  
+```{r tests-dm_filter_tbl}
+test_that("dm_filter_tbl works", {
+  expect_true(inherits(dm_filter_tbl, "function")) 
+})
+```
+  
+  
+```{r function-get_dm_table_names}
+#' Title
+#' 
+#' Description
+#' 
+#' @return
+#' 
+#' @noRd
+get_dm_table_names <- function(dm_obj){
+
+  survey_data_l1_old_names <- names(dm_obj)
+
+  l1_real_names <- map_chr(survey_data_l1_old_names, 
+    function(x) {
+      
+      dm_obj %>%
+        dm_zoom_to({{x}}) %>%
+        names() ->
+        nms
+      
+      #find the first column that does not start with underscore
+      nms %>%
+        str_subset("index", negate=TRUE) %>%
+        first() -> first_non_underscore
+
+      cli_alert_info("Old name: {x}, new name: {first_non_underscore}")
+
+      nested <- nms %>%
+        str_subset("begin_repeat")
+
+      if(length(nested) > 0){
+        
+        nested_ <- paste(nested, collapse=", ")
+        cli_alert("\tTable {x} is a nested table with {length(nested)} more: {nested_}")
+        
+        if(all(str_detect(nested, "count"))){
+          cli_alert_success("\t\tAll linked tables are counts of linked rows. Ignore.")
+        } else {
+          cli_alert_warning("\t\tNot all tables are counts. This may cause issues with categorization.")
+        }
+      }
+      first_non_underscore
+      }
+
+    )
+
+  if(length(l1_real_names) != length(survey_data_l1_old_names)) {
+    cli_alert_danger("There are duplicate names in the new names. This may cause issues with renaming.")
+  }
+
+  tibble(old_name = survey_data_l1_old_names, new_name = l1_real_names)
+}
+```
+  
+```{r tests-get_dm_table_names}
+test_that("get_dm_table_names works", {
+  expect_true(inherits(get_dm_table_names, "function")) 
+})
+```
+
+```{r development-query_dm_for_food_cat}
+# You can prepare the code of the query_dm_for_food_cat() function here
+```
+  
+```{r function-query_dm_for_food_cat}
+#' Title
+#' 
+#' Description
+#' 
+#' @return
+#' 
+#' @export
+query_dm_for_food_cat <- function(dm_obj, category_rgx, tidyselect_parent_cols=TRUE){
+    
+    names_df <- get_dm_table_names(dm_obj)
+
+    cat_tbls <- names_df %>%
+      filter(str_detect(new_name, category_rgx))
+
+    if(nrow(cat_tbls) == 0){
+      cli_alert_warning("No tables found for category regex {category_rgx}. Returning NULL.")
+      return(NULL)
+    }
+
+    # remove regex special characters
+    category_rgx_safe <- str_replace_all(category_rgx, "[\\^$.|?*+()\\[\\]{}\\\\]", "")
+
+    xx <- cat_tbls %>%
+      mutate(
+        data = map(old_name, function(x){
+          survey_data %>%
+            dm_filter_tbl(tbl = x, !is.na({{category_rgx_safe}}), tidyselect_parent_cols = TRUE)
+            })
+        ) %>%
+      unnest(data, keep_empty = TRUE)
+
+}
+```
+  
+```{r example-query_dm_for_food_cat}
+# query_dm_for_food_cat()
+```
+  
+```{r tests-query_dm_for_food_cat}
+test_that("query_dm_for_food_cat works", {
+  expect_true(inherits(query_dm_for_food_cat, "function")) 
+})
+```
+
+The above approach didn't work. Let's go back to understanding the data model
+again and try to treat this purely as a SQL problem. We have a main table
+where each respondant registers as being part of the survey:
+
+```{r}
+survey_data$main %>%
+  select(start:village, uuid:last(names(survey_data$main))) 
+```
+
+If we wanted to get answers to their responses on tubers, we _should_ be able to
+do something in SQL like: 
+
+```SQL
+SELECT * from tubers_responses
+  left join main on main._id = tubers_responses._parent_index
+WHERE tubers_responses.type_tubers IS NOT NULL
+
+etc...
+```
+
+But the problem is, our tables are named arbitrarily. 
+
+```{r}
+survey_data %>% 
+  dm_get_all_fks() %>%
+  left_join(survey_tbl_names, by=c("child_table" = "old_name"))
+```
+
+So we have to first
+fix this such that the tables are named according to their content. The second
+problem is that tables are hierarchically nested, not relationally linked.
+The hierachy is main -> member -> response tables, meaning member_n may have
+any combination of response tables, while member_n+1 may have a different combination
+of responses, when in fact, the response tables should be identical where member_n
+and member_n+1 simply have separate identifying keys.
+
+To work through this, maybe we should just rowwise() loop through
+the table, assigning values and unnesting like we tried before?
+
+```{r}
+#eg
+ch_tbl <- survey_data %>% 
+  dm_zoom_to(begin_repeat_onjycorcL) %>%
+  pull_tbl() %>%
+  rename(member_id = `_parent_index`) %>%
+  select(-`_index`)
+pr_tbl <- survey_data %>%
+  dm_zoom_to(begin_repeat_MKlklTrAj) %>%
+  pull_tbl() %>%
+  rename(member_id = `_index`)
+
+# this should give us a table for all the member_0 responses
+pr_tbl %>%
+  left_join(ch_tbl, by="member_id") %>%
+  select(-contains("member"))
+```
+
+Perhaps what we're looking for is a table in which
+members are the primary unit, and a supertype of member
+is the household survey, while the subtype of member 
+is their response to the food survey type.
+
+```{r}
+survey_data
+```
+
+We can see below that if we count the entries in each `begin_repeat`
+section, it matches the number of member in the `nb_member` column of
+`main`:
+
+```{r}
+survey_data$main %>%
+  select(contains("begin_repeat")) %>%
+  pivot_longer(everything(), names_to = "household", values_to = "n_respondants") %>%
+  filter(!is.na(n_respondants)) %>%
+  mutate(
+    household = str_remove(household, "begin_repeat_") %>% str_remove("_count"),
+    household_id = row_number()
+  )
+
+```
+
+If we change the name of that primary key, does it affect
+downstream?
+
+```{r}
+survey_data_cp <- survey_data
+
+survey_data_cp <- survey_data_cp %>%
+  dm_rename(table = main, household_index = `_index`, household_id = `_id`)
+
+survey_data_cp %>% dm_get_all_pks()
+```
+
+So changing the primary key of the main table to household_id
+tells us how to relate the member tables to the main table:
+
+```{r}
+survey_data_cp %>%
+  dm_zoom_to(main) %>%
+  pull_tbl() %>%
+  select(contains("begin_repeat")) %>%
+  pivot_longer(everything(), names_to = "household", values_to = "n_respondants") %>%
+  filter(!is.na(n_respondants)) %>%
+  mutate(
+    household_survey = str_remove(household, "_count"),
+    household_id = row_number()
+  ) %>%
+  group_by(group_id = factor(household_survey, levels = unique(household_survey))) %>%
+  mutate(household_member_index = cur_group_id()) %>%
+  ungroup() %>%
+  select(-group_id) -> member_tbls
+
+member_tbls
+```
+
+Now we can loop through the `member_tbls` and create a new member
+registry:
+
+```{r}
+members <- tibble()
+
+member_tbls %>%
+  distinct(household_survey, household_member_index) %>%
+  pwalk(.l = ., function(household_survey, household_member_index){
+    
+    print(household_survey)
+    print(household_member_index)
+
+    survey_data_cp <<- survey_data_cp %>%
+      dm_rename(table = !!sym(household_survey), member_index = `_index`) %>%
+      dm_rename(table = !!sym(household_survey), household_id = `_parent_index`)
+    
+    member_idx <- glue("member_{household_member_index}")
+    print(member_idx)
+    survey_data_cp <<- survey_data_cp %>%
+      dm_rename_tbl(!!member_idx := !!sym(household_survey))
+
+    members <<- bind_rows(
+      members,
+      survey_data_cp %>%
+        dm_zoom_to(!!sym(member_idx)) %>%
+        pull_tbl() %>%
+        select(household_id, member_index, everything())
+    )
+  })
+
+members %>% 
+  mutate(member_index = row_number()) %>%
+  select(member_index, everything()) -> members
+```
+
+```{r}
+members %>%
+  select(-member, -member_1)
+```
+
+This tells us that the members are individual across that
+first "level" of data. Now, we rename the second level. To do this,
+we can use the previouisly registered `survey_tbl_names` df to
+loop over each kind of table, incrementing the index each time we arrive
+at the same table category:
+
+```{r}
+survey_type_tables <- list()
+
+survey_tbl_names %>%
+  pwalk(.l= ., function(old_name, new_name){
+    
+    if(new_name == "main" | new_name == "member" | new_name == "start")
+      {
+        message("skipping main and member tables")
+      }
+    else{
+      
+      if(!(new_name %in% names(survey_type_tables))){
+        
+        survey_type_tables[[new_name]] <<- survey_data_cp %>%
+          dm_zoom_to(!!sym(old_name)) %>%
+          pull_tbl()
+      } else {
+        survey_type_tables[[new_name]] <<- bind_rows(
+          survey_type_tables[[new_name]],
+          survey_data_cp %>%
+            dm_zoom_to(!!sym(old_name)) %>%
+            pull_tbl() %>%
+            select(contains("index"), contains("parent"), everything())
+        )
+      }
+    }
+  })
+```
+
+It looks like this will have to be manual. So, we are going to have to at minimum
+create a members table that has one row per member and tracks the original member
+table and index that it came from. Then, for each category do the same.
+
+First, list the tables and their respective names:
+
+```{r}
+tbl_names <- get_dm_table_names(survey_data)
+
+tbl_names
+```
+
+Then, create the members table:
+
+```{r}
+processed_dm <- list()
+
+process_table_type <- function(old_name, new_name, dm_obj, processed_dm){
+  
+  if(new_name == "start" | new_name == "member")
+      {
+        message("skipping table root")
+      }
+    else{
+      
+      if(!(new_name %in% names(processed_dm))){
+        
+        message(glue("Creating new table for {new_name}"))
+        
+        data_ <- dm_obj %>%
+          dm_zoom_to(!!sym(old_name)) %>%
+          pull_tbl() %>%
+          rename(member_tbl_name = `_parent_table_name`, member_tbl_index = `_parent_index`, index = `_index`) %>%
+          select(contains("index"), contains("name"), everything(), -contains("begin_repeat"))
+
+        member_tbl <- data_ %>%
+          pull(member_tbl_name) %>%
+          unique()
+        
+        if(length(member_tbl) > 1) {
+          stop(glue("Table {new_name} has multiple member tables: {paste0(member_tbl, collapse=', ')}. This may cause issues with categorization."))
+        }
+
+        dm_obj %>% 
+          dm_zoom_to(!!sym(member_tbl)) %>%
+          pull_tbl() %>%
+          select(member_1, index = `_index`) %>%
+          right_join(data_, by = "index") -> data_
+
+        processed_dm[[new_name]] <<- data_
+          
+      } else {
+
+        message(glue("Binding rows to existing table for {new_name}"))
+
+        data_ <- dm_obj %>%
+            dm_zoom_to(!!sym(old_name)) %>%
+            pull_tbl() %>%
+            rename(member_tbl_name = `_parent_table_name`, member_tbl_index = `_parent_index`, index = `_index`) %>%
+            select(contains("index"), contains("name"), everything(), -contains("begin_repeat"))
+
+        member_tbl <- data_ %>%
+          pull(member_tbl_name) %>%
+          unique()
+        
+        if(length(member_tbl) > 1) {
+          stop(glue("Table {new_name} has multiple member tables: {paste0(member_tbl, collapse=', ')}. This may cause issues with categorization."))
+        }
+
+        dm_obj %>% 
+          dm_zoom_to(!!sym(member_tbl)) %>%
+          pull_tbl() %>%
+          select(member_1, index = `_index`) %>%
+          right_join(data_, by = "index") -> data_
+
+        processed_dm[[new_name]] <<- bind_rows(
+          
+          processed_dm[[new_name]],
+          data_
+          
+        )
+      }
+    }
+}
+
+tbl_names %>%
+  pwalk(.l = ., function(old_name, new_name){
+    process_table_type(old_name, new_name, survey_data, processed_dm)
+  })
+
+```
+
+# deidentify_dm
+
+Now that we have both the KoboToolbox data and the 
+de-identification file, we can use them together to 
+de-identify the data. The `deidentify_dm()` function will take the KoboToolbox data and the de-identification file, and replace any identifying information in the KoboToolbox data with the corresponding de-identified values from the de-identification file.
+
+```{r}
+names(processed_dm) -> tbl_sections
+deid_file <- fetch_deid_file()
+
+map(tbl_sections, function(tbl){
+  processed_dm[[tbl]] %>%
+    left_join(deid_file, by = c("member_1" = "name")) %>%
+    select(-member_1) %>%
+    rename(member_id = deidentified_name) -> processed_dm[[tbl]]
+})
+```
+
+```{r development-deidentify_dm}
+# You can prepare the code of the deidentify_dm() function here
+```
+  
+```{r function-deidentify_dm}
+#' Title
+#' 
+#' Description
+#' 
+#' @return
+#' 
+#' @export
+deidentify_dm <- function(){
+    
+}
+```
+  
+```{r example-deidentify_dm}
+deidentify_dm()
+```
+  
+```{r tests-deidentify_dm}
+test_that("deidentify_dm works", {
+  expect_true(inherits(deidentify_dm, "function")) 
 })
 ```
   

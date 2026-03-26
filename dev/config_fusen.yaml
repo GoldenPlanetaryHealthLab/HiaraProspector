@@ -30,7 +30,7 @@ flat_fetch_kobotoolbox_data.Rmd:
     codecov: false
 flat_full.Rmd:
   path: dev/flat_full.Rmd
-  state: active
+  state: deprecated
   R:
   - R/my_median.R
   - R/my_other_median.R

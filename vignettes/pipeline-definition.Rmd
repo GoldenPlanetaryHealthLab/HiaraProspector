@@ -76,25 +76,6 @@ to targets objects via `tarchetypes::tar_tangle()`
 # Pipeline Definition
 
 Below we define the actual targets of the pipeline using `tar_tangle()`.
-```{r}
-#| eval: no
-#| memory: persistent
-#| packages:
-#| - dplyr
-#| - readr
-
-data <- mtcars |>
-  filter(mpg < 30)
-```
-
-
-```{r}
-#| eval: no
-#| cue: tar_cue(mode = "never")
-
-model <- lm(mpg ~ wt + hp, data = data)
-```
-
 
 ## Config
 
@@ -107,21 +88,6 @@ the only important parameter is the path to the raw data repository on FASRC.
 cfg <- system.file("config.yml", package = "SWMadagascar")
 ```
 
-
-<!-- ## Raw Data Linking
-
-We use the function `link_inputs()` to symlink the raw data from the data repository
-to your local "data/" directory. If successful, stores the full list of files in the raw data.
-
-```{r}
-#| eval: no
-#| format: file
-#| error: stop
-
-raw_data <- link_inputs(cfg_path = cfg)
-```
-
--->
 
 ## Raw Data Linking
 
@@ -145,7 +111,6 @@ to FASRC, which will trigger this pipeline to rerun:
 ```{r}
 #| eval: no
 #| format: file
-#| packages: fs
 
 raw_data_files <- list.files(raw_data_dir, recursive=T, full.names=T)
 ```

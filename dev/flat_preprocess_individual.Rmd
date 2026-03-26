@@ -110,7 +110,32 @@ map(individual_data_f1f2_sheets, colnames) %>%
 data_columns
 ```
 
-We now have a dataframe where the name of each sheet is in the "name" column, and the column names of each sheet are in the "value" column as a list.
+These "begin_repeat" sections are key to understanding the structure. Essentially,
+the survey loops back around to a "begin repeat" sheet for each time
+the question is asked, but, the names are obtuse. Instead, we need to look into
+the column names to identify what the begin repeat is referring to.
+
+```{r}
+data_columns %>%
+  unnest(value) %>%
+  group_by(name) %>%
+  slice_sample(n=1) %>%
+  pull(value)
+```
+
+The value we're looking for is "X selected", which tells us what the begin_repeat
+section is. We can use a simple string search for that:
+
+```{r}
+data_columns %>%
+  mutate(
+    survey = map(value, function(x){
+      str_extract(x, "[a-zA-Z]+_selected$")
+    })
+  ) %>%
+  unnest(survey)
+```
+
 We need to define "hallmark" variables that tell us which repeat
 section the data is from. For example, the "main" sheet has a variable called "today" that is not present in the other sheets, so we can use that to identify which sheet is the "main" sheet.
 

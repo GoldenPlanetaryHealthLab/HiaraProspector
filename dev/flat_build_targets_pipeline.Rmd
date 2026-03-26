@@ -150,19 +150,6 @@ test_that("build_targets_pipeline works", {
 
 Below we define the actual targets of the pipeline using `tar_tangle()`.
 
-```{r, eval=FALSE}
-#| memory: persistent
-#| packages: [dplyr, readr]
-
-data <- mtcars |>
-  filter(mpg < 30)
-```
-
-```{r, eval=FALSE}
-#| cue: tar_cue(mode = "never")
-model <- lm(mpg ~ wt + hp, data = data)
-```
-
 ## Config
 
 A YAML config file is used to define parameters for the pipeline. At present,

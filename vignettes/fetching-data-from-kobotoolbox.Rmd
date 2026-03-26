@@ -50,13 +50,43 @@ kobo_asset_list()
 ```
 
 
-Perfect!
+Perfect! With that in mind, let's see how to extract survey responses:
+```{r}
+asset <- kobo_asset_list() %>% 
+  slice(1) %>%
+  pull(uid) %>%
+  kobo_asset()
+
+asset
+```
+
+
+To fetch the survey data:
+```{r}
+kobo_data <- asset %>%
+  kobo_submissions()
+
+kobo_data
+```
+
+
+This object is a container of survey tables:
+```{r}
+kobo_data$main -> tbl_main
+
+names(tbl_main)
+dim(tbl_main)
+```
+
+
+With this in mind, we should find a way to be able to pin
+the timestamp of the last fetch, so that we can only fetch new data
+next time.
 
 
 ```{r examples-fetch_kobotoolbox_data}
 fetch_kobotoolbox_data()
 ```
-
 
 
 
